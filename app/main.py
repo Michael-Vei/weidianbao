@@ -25,6 +25,15 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+# Emit tool execution summaries when running with the default server logging setup.
+tool_logger = logging.getLogger("app.tools")
+if tool_logger.level == logging.NOTSET:
+    tool_logger.setLevel(logging.INFO)
+if not tool_logger.hasHandlers():
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+    tool_logger.addHandler(handler)
+
 
 def log_chat_error(exc: Exception) -> None:
     """Log diagnostic metadata without exception or response bodies."""

@@ -1,6 +1,6 @@
 # Weidianbao AI Agent
 
-基于 FastAPI 和 OpenAI Python SDK 的轻量级 DeepSeek 对话服务。支持 SQLite 持久化的多轮文本会话。
+基于 FastAPI 和 OpenAI Python SDK 的轻量级 DeepSeek 对话服务。支持 SQLite 持久化的多轮文本会话和模型工具调用。
 
 ## 本地启动
 
@@ -67,6 +67,21 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/sessions/$($first.session_id)/
 
 模型请求使用 30 秒网络超时，SDK 自动重试已关闭。超时适用于网络操作阶段，整个请求的耗时可能超过 30 秒。
 
+### 工具调用
+
+聊天接口会将已注册工具的名称、描述和参数 Schema 发送给模型。模型可直接回答，也可请求工具。服务校验参数、执行工具，并将结果交回模型生成最终回复。调用方仍使用 `POST /api/chat`，无需单独调用工具接口。
+
+| 工具 | 参数 | 功能 |
+| --- | --- | --- |
+| `get_current_time` | `{}` | 返回带时区的 UTC 时间 |
+| `calculator` | `{"expression":"(2 + 3) * 4"}` | 计算加、减、乘、除、取余和括号表达式 |
+
+例如向聊天接口发送 `{"message":"请计算 (2 + 3) * 4"}`。模型自行决定是否调用工具。
+
+工具在 `app/tools.py` 注册。参数由 Pydantic 校验，计算器只处理限定的算术表达式。执行日志使用 `app.tools` 的 INFO 级别，记录工具名、结果状态和耗时。工具错误会作为结构化结果交给模型。
+
+每轮最多处理 8 个工具调用，一次聊天最多执行 4 轮工具调用。工具调用和中间结果仅用于当前请求；SQLite 会话历史仍保存用户消息与最终回复。
+
 ## 常见错误
 
 | HTTP 状态 | 含义与排查 |
@@ -92,6 +107,7 @@ python -m pytest -q
 ```text
 app/main.py       FastAPI 路由和响应处理
 app/agent.py      DeepSeek 模型调用
+app/tools.py      工具注册、参数校验和执行
 app/sessions.py   SQLite 会话和消息存储
 tests/            自动化测试
 requirements.txt  Python 依赖
