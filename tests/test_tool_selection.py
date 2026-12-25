@@ -10,7 +10,7 @@ from app import agent
 @pytest.mark.parametrize(
     "configured,expected",
     [
-        (None, ["get_current_time", "calculator"]),
+        (None, ["get_current_time", "calculator", "unit_converter"]),
         ("calculator", ["calculator"]),
         (" get_current_time, unknown, get_current_time ", ["get_current_time"]),
         ("", []),

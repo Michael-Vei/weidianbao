@@ -22,7 +22,7 @@ from app.tools import (
 def test_registry_exposes_schemas_and_rejects_duplicates():
     registry = create_default_registry()
     schemas = {item["name"]: item for item in registry.schemas()}
-    assert set(schemas) == {"get_current_time", "calculator"}
+    assert set(schemas) == {"get_current_time", "calculator", "unit_converter"}
     assert schemas["calculator"]["parameters"]["required"] == ["expression"]
     assert schemas["get_current_time"]["parameters"]["additionalProperties"] is False
 
@@ -102,7 +102,7 @@ def test_agent_returns_tool_results_to_model(model):
     model.side_effect = generate
     assert agent.reply_to("计算 2 + 3") == "结果是 5"
     assert {tool["name"] for tool in requests[0]["tools"]} == {
-        "get_current_time", "calculator"
+        "get_current_time", "calculator", "unit_converter"
     }
     items = requests[1]["input"]
     assert items[0] == {"role": "user", "content": "计算 2 + 3"}

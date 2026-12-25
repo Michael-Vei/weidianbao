@@ -10,7 +10,7 @@ from app.tools import tool_registry
 MODEL_TIMEOUT_SECONDS = 30.0
 MAX_TOOL_ROUNDS = 4
 MAX_CALLS_PER_ROUND = 8
-DEFAULT_ENABLED_TOOLS = "get_current_time,calculator"
+DEFAULT_ENABLED_TOOLS = "get_current_time,calculator,unit_converter"
 
 
 class InvalidModelResponseError(Exception):

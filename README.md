@@ -22,7 +22,7 @@ macOS 和 Linux 可使用 `source .venv/bin/activate` 激活环境。
 | `AI_BASE_URL` | 默认值为 `https://api.deepseek.com` |
 | `AI_MODEL` | 默认值为 `deepseek-flash` |
 | `WEIDIANBAO_DB_PATH` | 可选的 SQLite 文件路径，默认使用项目下的 `data/weidianbao.sqlite3` |
-| `WEIDIANBAO_ENABLED_TOOLS` | 发送给模型的工具描述，使用逗号分隔工具名，默认 `get_current_time,calculator` |
+| `WEIDIANBAO_ENABLED_TOOLS` | 发送给模型的工具描述，使用逗号分隔工具名，默认 `get_current_time,calculator,unit_converter` |
 
 已有的进程环境变量优先于 `.env` 中的同名设置。应用从环境变量读取 Key。
 
@@ -76,8 +76,11 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/sessions/$($first.session_id)/
 | --- | --- | --- |
 | `get_current_time` | `{}` | 返回带时区的 UTC 时间 |
 | `calculator` | `{"expression":"(2 + 3) * 4"}` | 计算加、减、乘、除、取余和括号表达式 |
+| `unit_converter` | `{"value":1,"from_unit":"mi","to_unit":"km"}` | 换算长度、重量和温度 |
 
 例如向聊天接口发送 `{"message":"请计算 (2 + 3) * 4"}`。模型自行决定是否调用工具。
+
+单位换算支持长度 `mm、cm、m、km、in、ft、mi`，重量 `mg、g、kg、oz、lb`，温度 `C、F、K`。例如发送 `{"message":"把 1 英里换算成公里"}`。仅支持同类别换算，温度不可低于绝对零度，输入数值须为绝对值不超过 10¹² 的有限数。
 
 可通过 `WEIDIANBAO_ENABLED_TOOLS` 选择模型请求中附带的工具描述。例如设为 `calculator` 时只附带计算器描述。设为空值时不附带工具描述。未注册的名称会被忽略。此配置只影响模型请求中的工具描述，现有工具执行逻辑保持不变。
 

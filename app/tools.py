@@ -9,7 +9,7 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -35,8 +35,24 @@ class CalculatorArguments(ToolArguments):
         return value
 
 
+class UnitConverterArguments(ToolArguments):
+    value: float = Field(
+        ge=-1e12, le=1e12, allow_inf_nan=False, description="Finite value to convert."
+    )
+    from_unit: str = Field(min_length=1, max_length=16)
+    to_unit: str = Field(min_length=1, max_length=16)
+
+
 class ToolInputError(Exception):
     """The tool cannot process the supplied arguments."""
+
+
+class UnitConversionError(ToolInputError):
+    def __init__(
+        self, code: Literal["unsupported_unit", "incompatible_units", "invalid_temperature"]
+    ) -> None:
+        self.code = code
+        super().__init__(code)
 
 
 @dataclass(frozen=True)
@@ -91,6 +107,9 @@ class ToolRegistry:
                         result = {"ok": True, "result": value}
                         json.dumps(result, allow_nan=False)
                         outcome = "success"
+                    except UnitConversionError as exc:
+                        outcome = exc.code
+                        result = {"ok": False, "error": outcome}
                     except ToolInputError:
                         outcome = "invalid_expression"
                         result = {"ok": False, "error": outcome}
@@ -154,6 +173,59 @@ def calculator(arguments: CalculatorArguments) -> dict[str, int | float]:
         raise ToolInputError from exc
 
 
+_LENGTH_IN_METERS = {
+    "mm": 0.001, "cm": 0.01, "m": 1.0, "km": 1000.0,
+    "in": 0.0254, "ft": 0.3048, "mi": 1609.344,
+}
+_WEIGHT_IN_KILOGRAMS = {
+    "mg": 0.000001, "g": 0.001, "kg": 1.0, "oz": 0.028349523125, "lb": 0.45359237,
+}
+_TEMPERATURE_MINIMUM = {"C": -273.15, "F": -459.67, "K": 0.0}
+_UNIT_NAMES = {
+    **{unit: unit for unit in (*_LENGTH_IN_METERS, *_WEIGHT_IN_KILOGRAMS)},
+    **{unit.lower(): unit for unit in _TEMPERATURE_MINIMUM},
+}
+
+
+def unit_converter(arguments: UnitConverterArguments) -> dict[str, dict[str, float | str]]:
+    source = _UNIT_NAMES.get(arguments.from_unit.strip().lower())
+    target = _UNIT_NAMES.get(arguments.to_unit.strip().lower())
+    if source is None or target is None:
+        raise UnitConversionError("unsupported_unit")
+
+    value = arguments.value
+    if source in _TEMPERATURE_MINIMUM and target in _TEMPERATURE_MINIMUM:
+        if value < _TEMPERATURE_MINIMUM[source]:
+            raise UnitConversionError("invalid_temperature")
+        if source == target:
+            converted = value
+        else:
+            if value == _TEMPERATURE_MINIMUM[source]:
+                celsius = -273.15
+            elif source == "C":
+                celsius = value
+            elif source == "F":
+                celsius = (value - 32) * 5 / 9
+            else:
+                celsius = value - 273.15
+            converted = (
+                celsius if target == "C"
+                else celsius * 9 / 5 + 32 if target == "F"
+                else max(0.0, celsius + 273.15)
+            )
+    else:
+        for factors in (_LENGTH_IN_METERS, _WEIGHT_IN_KILOGRAMS):
+            if source in factors and target in factors:
+                converted = value * factors[source] / factors[target]
+                break
+        else:
+            raise UnitConversionError("incompatible_units")
+    return {
+        "original": {"value": value, "unit": source},
+        "converted": {"value": converted, "unit": target},
+    }
+
+
 def create_default_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(ToolDefinition(
@@ -161,6 +233,13 @@ def create_default_registry() -> ToolRegistry:
     ))
     registry.register(ToolDefinition(
         "calculator", "Calculate a basic arithmetic expression.", CalculatorArguments, calculator
+    ))
+    registry.register(ToolDefinition(
+        "unit_converter",
+        "Convert between supported length, weight, or temperature units. "
+        "Length: mm, cm, m, km, in, ft, mi. Weight: mg, g, kg, oz, lb. Temperature: C, F, K.",
+        UnitConverterArguments,
+        unit_converter,
     ))
     return registry
 
