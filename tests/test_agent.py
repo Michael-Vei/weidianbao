@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -28,7 +28,8 @@ def test_chat_returns_model_text(model_client):
     response = TestClient(app).post("/api/chat", json={"message": "你好"})
 
     assert response.status_code == 200
-    assert response.json() == {"reply": "你好"}
+    assert response.json()["reply"] == "你好"
+    assert UUID(response.json()["session_id"]).version == 4
     assert factory.call_args.kwargs["timeout"] == agent.MODEL_TIMEOUT_SECONDS
     assert factory.call_args.kwargs["max_retries"] == 0
     assert create.call_args.kwargs["model"] == "deepseek-flash"

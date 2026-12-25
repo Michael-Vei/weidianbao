@@ -1,6 +1,6 @@
 # Weidianbao AI Agent
 
-基于 FastAPI 和 OpenAI Python SDK 的轻量级 DeepSeek 对话服务。当前支持单轮文本对话。
+基于 FastAPI 和 OpenAI Python SDK 的轻量级 DeepSeek 对话服务。支持 SQLite 持久化的多轮文本会话。
 
 ## 本地启动
 
@@ -21,6 +21,7 @@ macOS 和 Linux 可使用 `source .venv/bin/activate` 激活环境。
 | `AI_API_KEY` | 在本地配置 DeepSeek API Key |
 | `AI_BASE_URL` | 默认值为 `https://api.deepseek.com` |
 | `AI_MODEL` | 默认值为 `deepseek-flash` |
+| `WEIDIANBAO_DB_PATH` | 可选的 SQLite 文件路径，默认使用项目下的 `data/weidianbao.sqlite3` |
 
 已有的进程环境变量优先于 `.env` 中的同名设置。应用从环境变量读取 Key。
 
@@ -38,12 +39,31 @@ uvicorn app.main:app --reload
 
 ### POST /api/chat
 
-请求体包含 `message`，长度为 1 至 8000 个字符。成功时返回 `reply`。
+请求体包含 `message`，长度为 1 至 8000 个字符。可选的 `session_id` 为 UUID。省略它会创建新会话，成功时返回 `reply` 和 `session_id`。原来只有 `message` 的请求仍可使用。
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/chat `
   -ContentType "application/json" -Body '{"message":"你好，请介绍一下你自己。"}'
 ```
+
+后续请求传入上一次返回的 `session_id`。例如在 PowerShell 中保存第一次的返回值并继续对话。
+
+```powershell
+$first = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/chat `
+  -ContentType "application/json" -Body '{"message":"我叫小明。"}'
+$body = @{ message = "我叫什么？"; session_id = $first.session_id } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/chat `
+  -ContentType "application/json" -Body $body
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/sessions/$($first.session_id)/messages"
+```
+
+### GET /api/sessions/{session_id}/messages
+
+返回 `session_id` 和按保存顺序排列的 `messages`。每条消息包含 `session_id`、`role`、`content` 和带时区的 `created_at`。角色为 `user` 或 `assistant`。
+
+每次请求仅加载指定会话的历史并传给模型。成功完成的用户消息和模型回复会一起保存；失败的轮次不会写入。多个请求同时更新同一会话时，如果历史已变化，后完成的请求返回 409，可重新发送。
+
+会话按 UUID 区分。目前接口没有用户身份与会话归属机制，持有会话 ID 的调用方可以查询该会话。
 
 模型请求使用 30 秒网络超时，SDK 自动重试已关闭。超时适用于网络操作阶段，整个请求的耗时可能超过 30 秒。
 
@@ -52,6 +72,9 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/chat `
 | HTTP 状态 | 含义与排查 |
 | --- | --- |
 | 422 | 检查请求体和消息长度。 |
+| 404 | 会话不存在，检查返回的 `session_id`。 |
+| 409 | 会话被并发更新，获取最新历史后重试。 |
+| 500 | 检查 SQLite 文件路径及服务进程的读写条件。 |
 | 503 | 检查服务进程是否已配置 `AI_API_KEY`。 |
 | 504 | 模型请求超时，检查网络及服务状态后重试。 |
 | 502 | 模型调用失败或没有返回完整文本。查看服务端日志中的异常类型、上游状态码和请求 ID。上游 402 表示余额不足，401 表示认证失败，429 表示请求速率受限。 |
@@ -69,6 +92,7 @@ python -m pytest -q
 ```text
 app/main.py       FastAPI 路由和响应处理
 app/agent.py      DeepSeek 模型调用
+app/sessions.py   SQLite 会话和消息存储
 tests/            自动化测试
 requirements.txt  Python 依赖
 ```
