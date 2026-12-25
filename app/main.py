@@ -5,7 +5,7 @@ import re
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from openai import APIStatusError
+from openai import APIStatusError, APITimeoutError
 from pydantic import BaseModel, Field
 
 from app.agent import reply_to
@@ -21,7 +21,12 @@ def log_chat_error(exc: Exception) -> None:
     request_id = exc.request_id if isinstance(exc, APIStatusError) else None
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id):
         request_id = None
-    summary = "insufficient balance" if status == 402 else "AI provider request failed"
+    if isinstance(exc, APITimeoutError):
+        summary = "AI provider request timed out"
+    elif status == 402:
+        summary = "insufficient balance"
+    else:
+        summary = "AI provider request failed"
     logger.error(
         "Chat failed: type=%s status=%s request_id=%s summary=%s",
         type(exc).__name__,
@@ -54,6 +59,9 @@ def health() -> dict[str, str]:
 def chat(request: ChatRequest) -> ChatResponse:
     try:
         return ChatResponse(reply=reply_to(request.message))
+    except APITimeoutError as exc:
+        log_chat_error(exc)
+        raise HTTPException(status_code=504, detail="The AI provider request timed out.") from exc
     except RuntimeError as exc:
         log_chat_error(exc)
         raise HTTPException(status_code=503, detail="The AI provider is unavailable.") from exc
