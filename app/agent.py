@@ -10,6 +10,7 @@ from app.tools import tool_registry
 MODEL_TIMEOUT_SECONDS = 30.0
 MAX_TOOL_ROUNDS = 4
 MAX_CALLS_PER_ROUND = 8
+DEFAULT_ENABLED_TOOLS = "get_current_time,calculator"
 
 
 class InvalidModelResponseError(Exception):
@@ -20,6 +21,12 @@ def _reasoning_item(item: Any) -> dict[str, Any]:
     if isinstance(item, dict):
         return item
     return item.model_dump(exclude_none=True)
+
+
+def _tool_descriptions() -> list[dict[str, Any]]:
+    configured = os.getenv("WEIDIANBAO_ENABLED_TOOLS", DEFAULT_ENABLED_TOOLS)
+    names = {name.strip() for name in configured.split(",") if name.strip()}
+    return [schema for schema in tool_registry.schemas() if schema["name"] in names]
 
 
 def reply_to(message: str, history: list[dict[str, str]] | None = None) -> str:
@@ -33,6 +40,8 @@ def reply_to(message: str, history: list[dict[str, str]] | None = None) -> str:
     messages: list[dict[str, Any]] = [*(history or []), {"role": "user", "content": message}]
     model_input: str | list[dict[str, Any]] = messages if history else message
     seen_calls: set[str] = set()
+    descriptions = _tool_descriptions()
+    tool_options = {"tools": descriptions} if descriptions else {}
     with OpenAI(
         api_key=api_key,
         base_url=base_url,
@@ -47,7 +56,7 @@ def reply_to(message: str, history: list[dict[str, str]] | None = None) -> str:
                     "Answer clearly and honestly. If you are unsure, say so."
                 ),
                 input=model_input,
-                tools=tool_registry.schemas(),
+                **tool_options,
             )
             if getattr(response, "status", None) not in (None, "completed"):
                 raise InvalidModelResponseError("The model response was incomplete.")

@@ -22,6 +22,7 @@ macOS 和 Linux 可使用 `source .venv/bin/activate` 激活环境。
 | `AI_BASE_URL` | 默认值为 `https://api.deepseek.com` |
 | `AI_MODEL` | 默认值为 `deepseek-flash` |
 | `WEIDIANBAO_DB_PATH` | 可选的 SQLite 文件路径，默认使用项目下的 `data/weidianbao.sqlite3` |
+| `WEIDIANBAO_ENABLED_TOOLS` | 发送给模型的工具描述，使用逗号分隔工具名，默认 `get_current_time,calculator` |
 
 已有的进程环境变量优先于 `.env` 中的同名设置。应用从环境变量读取 Key。
 
@@ -77,6 +78,8 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/sessions/$($first.session_id)/
 | `calculator` | `{"expression":"(2 + 3) * 4"}` | 计算加、减、乘、除、取余和括号表达式 |
 
 例如向聊天接口发送 `{"message":"请计算 (2 + 3) * 4"}`。模型自行决定是否调用工具。
+
+可通过 `WEIDIANBAO_ENABLED_TOOLS` 选择模型请求中附带的工具描述。例如设为 `calculator` 时只附带计算器描述。设为空值时不附带工具描述。未注册的名称会被忽略。此配置只影响模型请求中的工具描述，现有工具执行逻辑保持不变。
 
 工具在 `app/tools.py` 注册。参数由 Pydantic 校验，计算器只处理限定的算术表达式。执行日志使用 `app.tools` 的 INFO 级别，记录工具名、结果状态和耗时。工具错误会作为结构化结果交给模型。
 
